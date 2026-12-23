@@ -321,25 +321,29 @@ if ($activeConnections.Count -gt 0) {
 
 # --- [SOC] 2. Portas em escuta (0.0.0.0 / ::) ---
 Write-Host "=== [SOC] 2. PORTAS EM ESCUTA (0.0.0.0 / ::) ===" -ForegroundColor Yellow
-$listeningPorts = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-    Where-Object { $_.LocalAddress -in @('0.0.0.0', '::') } |
-    ForEach-Object {
-        $meta = Get-ProcessMeta -ProcessId $_.OwningProcess -ProcessCache $processCache -SignatureCache $signatureCache
-        $isAlert = ($meta.Signed -notin @('Valid', 'System/Protected')) -or (Test-SuspiciousPath -FilePath $meta.RawPath)
-        [PSCustomObject]@{
-            Flag    = if ($isAlert) { 'ALERTA' } else { 'OK' }
-            Port    = $_.LocalPort
-            Address = $_.LocalAddress
-            Process = $meta.Process
-            PID     = $_.OwningProcess
-            Signed  = $meta.Signed
-            Signer  = $meta.Signer
-            Path    = $meta.Path
-        }
-    } | Sort-Object -Property Port, Address -Unique)
+$rawListening = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+    Where-Object { $_.LocalAddress -in @('0.0.0.0', '::') })
+
+$groupedListening = @($rawListening | Group-Object -Property LocalPort, OwningProcess)
+$listeningPorts = @($groupedListening | ForEach-Object {
+    $sample = $_.Group[0]
+    $addresses = (($_.Group | Select-Object -ExpandProperty LocalAddress -Unique | Sort-Object) -join ', ')
+    $meta = Get-ProcessMeta -ProcessId $sample.OwningProcess -ProcessCache $processCache -SignatureCache $signatureCache
+    $isAlert = ($meta.Signed -notin @('Valid', 'System/Protected')) -or (Test-SuspiciousPath -FilePath $meta.RawPath)
+    [PSCustomObject]@{
+        Flag      = if ($isAlert) { 'ALERTA' } else { 'OK' }
+        Port      = $sample.LocalPort
+        Addresses = $addresses
+        Process   = $meta.Process
+        PID       = $sample.OwningProcess
+        Signed    = $meta.Signed
+        Signer    = $meta.Signer
+        Path      = $meta.Path
+    }
+} | Sort-Object -Property Port, Process)
 
 if ($listeningPorts.Count -gt 0) {
-    $listeningPorts | Select-Object -Property Flag, Port, Address, Process, PID, Signed, Path | Format-Table -AutoSize
+    $listeningPorts | Select-Object -Property Flag, Port, Addresses, Process, PID, Signed, Path | Format-Table -AutoSize
 } else {
     Write-Host "Nenhuma porta TCP em escuta global encontrada." -ForegroundColor Green
 }
@@ -506,7 +510,9 @@ foreach ($target in $resolvedTargets) {
 $pingResults | Format-Table -AutoSize
 
 # --- Resumo Executivo ---
-$socConnAlertCount = @($activeConnections | Where-Object { $_.Flag -eq 'ALERTA' }).Count
+$socConnAlerts = @($activeConnections | Where-Object { $_.Flag -eq 'ALERTA' })
+$socConnAlertCount = $socConnAlerts.Count
+$socAlertProcCount = @($socConnAlerts | Group-Object -Property Process, PID).Count
 $socListenAlertCount = @($listeningPorts | Where-Object { $_.Flag -eq 'ALERTA' }).Count
 $nicAlertCount = @($nicAudit | Where-Object { $_.Flag -eq 'ALERTA' }).Count
 $pingLossTargets = @($pingResults | Where-Object { $_.Loss_Pct -gt 0 }).Count
@@ -518,6 +524,7 @@ $nicErrorTotal = if ($trafficSummary) {
 
 $summary = [PSCustomObject]@{
     PrimaryAdapter       = $primaryAdapterName
+    SocAlertProcesses    = $socAlertProcCount
     SocConnectionAlerts  = $socConnAlertCount
     SocListeningAlerts   = $socListenAlertCount
     HostsActiveEntries   = $hostsEntries.Count
@@ -530,6 +537,9 @@ $summary = [PSCustomObject]@{
 
 Write-Host "=== RESUMO RAPIDO (SOC / NOC) ===" -ForegroundColor Cyan
 $summary | Format-List
+if ($socAlertProcCount -gt 0) {
+    Write-Host "Nota SOC: $socAlertProcCount processo(s) unico(s) em ALERTA ($socConnAlertCount destino(s)). Ferramentas locais ou builds sem assinatura digital podem gerar falso positivo esperado." -ForegroundColor Yellow
+}
 
 # --- Exportacao opcional ---
 if ($ExportReport) {
