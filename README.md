@@ -17,7 +17,8 @@ Nenhum script modifica configurações, altera o registro, instala drivers ou en
 #### 🛡️ SOC (Segurança)
 - **Conexões TCP externas ativas (`Established` / `SynSent`):** agrupa sockets por processo e destino, valida a **assinatura digital Authenticode** (`Get-AuthenticodeSignature`) e marca `ALERTA` para binários sem assinatura ou rodando em pastas incomuns (`\Temp\`, `\Users\Public\`, `\Downloads\`, `\$Recycle.Bin\`).
 - **Portas em escuta (`0.0.0.0` / `::`):** agrupa portas dual-stack (`0.0.0.0, ::`) por processo e valida a assinatura digital do executável dono da porta.
-- **Persistência básica:** lista chaves `Run` / `RunOnce` (`HKCU`, `HKLM` e `HKLM\WOW6432Node`) e arquivos nas pastas `Startup`.
+- **Persistência em Inicialização:** lista chaves `Run` / `RunOnce` (`HKCU`, `HKLM` e `HKLM\WOW6432Node`) e arquivos nas pastas `Startup`.
+- **Persistência em Tarefas Agendadas (`MITRE ATT&CK T1053.005`):** analisa tarefas ativas fora de `\Microsoft\Windows\*` **e** qualquer tarefa (inclusive dentro de `\Microsoft\`) que apresente indicadores suspeitos — **LOLBins** (`powershell`, `cmd`, `mshta`, `wscript`, `cscript`, `rundll32`, `regsvr32`, `certutil`, `bitsadmin`), argumentos ofuscados/URLs (`-enc`, `-w hidden`, `IEX`, `http(s)://`), caminhos graváveis suspeitos, tarefas ocultas (`Hidden=True`) ou binários sem assinatura em contexto privilegiado (`SYSTEM`/`Highest`). Quando executado como Administrador, também verifica **Ghost Tasks (técnica Tarrask)** em `TaskCache\Tree` (chaves sem valor `SD`).
 - **Integridade de tráfego:** checa entradas ativas no arquivo `hosts`, configuração de proxy do Windows (`ProxyEnable` / `ProxyServer` / `AutoConfigURL`) e servidores DNS IPv4/IPv6.
 
 #### 📡 NOC (Conectividade, NIC e Performance)
@@ -39,8 +40,8 @@ Acompanha a rede em tempo real durante partidas, chamadas ou investigação de q
 ### Modo rápido (2 cliques — ideal para usuário final)
 1. Baixe ou clone o repositório (`Code → Download ZIP` e extraia a pasta).
 2. Dê **duplo clique** em **`run-audit.bat`**.
-3. A janela exibirá toda a auditoria e ficará aberta ao final (`Pressione qualquer tecla...`) enquanto salva automaticamente em **`reports\`**:
-   - `net-audit_YYYYMMDD_HHMMSS.txt` — relatório legível pronto para abrir no Bloco de Notas ou anexar em chamados de TI;
+3. A janela exibirá toda a auditoria e ficará aberta ao final (`Pressione qualquer tecla...`) enquanto salva automaticamente em **`reports\`** (com o mesmo timestamp):
+   - `net-audit_YYYYMMDD_HHMMSS.txt` — relatório em **pirâmide invertida** (Resumo Executivo → **Apenas Alertas para Triagem sem truncamento** → Anexos Técnicos Completos), pronto para abrir no Bloco de Notas ou anexar em chamados de TI;
    - `net-audit_YYYYMMDD_HHMMSS.json` — relatório estruturado para análise técnica/automação.
 
 ### Modo PowerShell (linha de comando)
