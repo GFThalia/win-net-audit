@@ -18,6 +18,10 @@
 .PARAMETER ExportReport
     Salva um relatorio JSON estruturado em .\reports\ (pasta ignorada pelo .gitignore).
 
+.PARAMETER ExportTxt
+    Salva um relatorio legivel em texto puro (.txt) em .\reports\, pronto para abrir no
+    Bloco de Notas ou anexar em chamados de TI/suporte.
+
 .PARAMETER AdapterName
     Nome do adaptador de rede a auditar. Quando omitido, detecta automaticamente o adaptador
     associado a rota padrao (0.0.0.0/0).
@@ -33,7 +37,7 @@
     powershell -ExecutionPolicy Bypass -File .\scripts\net-audit.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File .\scripts\net-audit.ps1 -ExportReport
+    powershell -ExecutionPolicy Bypass -File .\scripts\net-audit.ps1 -ExportReport -ExportTxt
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\scripts\net-audit.ps1 -PingCount 8 -PingTargets '1.1.1.1','8.8.8.8'
@@ -42,6 +46,8 @@
 [CmdletBinding()]
 param(
     [switch]$ExportReport,
+
+    [switch]$ExportTxt,
 
     [string]$AdapterName,
 
@@ -541,29 +547,94 @@ if ($socAlertProcCount -gt 0) {
     Write-Host "Nota SOC: $socAlertProcCount processo(s) unico(s) em ALERTA ($socConnAlertCount destino(s)). Ferramentas locais ou builds sem assinatura digital podem gerar falso positivo esperado." -ForegroundColor Yellow
 }
 
-# --- Exportacao opcional ---
-if ($ExportReport) {
-    $reportDir = Join-Path -Path (Get-Location) -ChildPath 'reports'
-    New-Item -ItemType Directory -Path $reportDir -Force | Out-Null
-    $reportPath = Join-Path -Path $reportDir -ChildPath ("net-audit_{0}.json" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-    $payload = [PSCustomObject]@{
-        GeneratedAt       = (Get-Date -Format 'o')
-        Summary           = $summary
-        ActiveConnections = $activeConnections
-        ListeningPorts    = $listeningPorts
-        RunKeys           = $runEntries
-        StartupFiles      = @($startupFiles | Select-Object -ExpandProperty FullName)
-        HostsActiveLines  = $hostsEntries
-        Proxy             = $proxySettings
-        DnsServers        = $dnsServers
-        Adapters          = $adapters
-        LinkWarnings      = $linkWarnings
-        TrafficSample     = $trafficSummary
-        NicAdvancedAudit  = $nicAudit
-        PingSummary       = $pingResults
+# --- Exportacao opcional (JSON e/ou TXT) ---
+if ($ExportReport -or $ExportTxt) {
+    $baseDir = if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+        Split-Path -Path $PSScriptRoot -Parent
+    } else {
+        (Get-Location).Path
     }
-    $payload | ConvertTo-Json -Depth 5 | Out-File -FilePath $reportPath -Encoding UTF8
-    Write-Host "Relatorio JSON salvo em: $reportPath" -ForegroundColor Green
+    $reportDir = Join-Path -Path $baseDir -ChildPath 'reports'
+    New-Item -ItemType Directory -Path $reportDir -Force | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+
+    if ($ExportReport) {
+        $reportPath = Join-Path -Path $reportDir -ChildPath ("net-audit_{0}.json" -f $stamp)
+        $payload = [PSCustomObject]@{
+            GeneratedAt       = (Get-Date -Format 'o')
+            Summary           = $summary
+            ActiveConnections = $activeConnections
+            ListeningPorts    = $listeningPorts
+            RunKeys           = $runEntries
+            StartupFiles      = @($startupFiles | Select-Object -ExpandProperty FullName)
+            HostsActiveLines  = $hostsEntries
+            Proxy             = $proxySettings
+            DnsServers        = $dnsServers
+            Adapters          = $adapters
+            LinkWarnings      = $linkWarnings
+            TrafficSample     = $trafficSummary
+            NicAdvancedAudit  = $nicAudit
+            PingSummary       = $pingResults
+        }
+        $payload | ConvertTo-Json -Depth 5 | Out-File -FilePath $reportPath -Encoding UTF8
+        Write-Host "Relatorio JSON salvo em: $reportPath" -ForegroundColor Green
+    }
+
+    if ($ExportTxt) {
+        $txtPath = Join-Path -Path $reportDir -ChildPath ("net-audit_{0}.txt" -f $stamp)
+        $txtLines = @()
+        $txtLines += '================================================================'
+        $txtLines += '  WIN-NET-AUDIT | Relatorio SOC & NOC (Somente Leitura)'
+        $txtLines += "  Data/Hora: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+        $txtLines += '================================================================'
+        $txtLines += ''
+        $txtLines += '=== RESUMO RAPIDO (SOC / NOC) ==='
+        $txtLines += (($summary | Format-List | Out-String -Width 160).Trim())
+        if ($socAlertProcCount -gt 0) {
+            $txtLines += "Nota SOC: $socAlertProcCount processo(s) unico(s) em ALERTA ($socConnAlertCount destino(s)). Ferramentas locais ou builds sem assinatura digital podem gerar falso positivo esperado."
+        }
+        $txtLines += ''
+        $txtLines += '=== [SOC] 1. CONEXOES TCP EXTERNAS ATIVAS ==='
+        $txtLines += if ($activeConnections.Count -gt 0) {
+            (($activeConnections | Select-Object -Property Flag, Process, PID, Sockets, State, Remote, Signed, Path | Format-Table -AutoSize | Out-String -Width 220).Trim())
+        } else { 'Nenhuma conexao TCP externa ativa encontrada.' }
+        $txtLines += ''
+        $txtLines += '=== [SOC] 2. PORTAS EM ESCUTA (0.0.0.0 / ::) ==='
+        $txtLines += if ($listeningPorts.Count -gt 0) {
+            (($listeningPorts | Select-Object -Property Flag, Port, Addresses, Process, PID, Signed, Path | Format-Table -AutoSize | Out-String -Width 220).Trim())
+        } else { 'Nenhuma porta TCP em escuta global encontrada.' }
+        $txtLines += ''
+        $txtLines += '=== [SOC] 3. INICIALIZACAO (RUN/RUNONCE KEYS & STARTUP) ==='
+        $txtLines += if ($runEntries.Count -gt 0) {
+            (($runEntries | Format-Table -AutoSize | Out-String -Width 220).Trim())
+        } else { 'Nenhuma entrada encontrada nas chaves Run/RunOnce.' }
+        $txtLines += if ($startupFiles.Count -gt 0) {
+            "Arquivos Startup:`n" + (($startupFiles | Select-Object -ExpandProperty FullName) -join "`n")
+        } else { 'Pastas Startup vazias (0 arquivos).' }
+        $txtLines += ''
+        $txtLines += '=== [SOC] 4. HOSTS, PROXY E DNS ==='
+        $txtLines += if ($hostsEntries.Count -gt 0) { $hostsEntries -join "`n" } else { 'Arquivo hosts limpo (0 entradas ativas).' }
+        $txtLines += (($proxySettings | Format-List | Out-String -Width 160).Trim())
+        $txtLines += if ($dnsServers.Count -gt 0) { (($dnsServers | Format-Table -AutoSize | Out-String -Width 160).Trim()) } else { 'Nenhum DNS encontrado.' }
+        $txtLines += ''
+        $txtLines += '=== [NOC] 5. ADAPTADORES, ERROS E TRAFEGO ==='
+        $txtLines += if ($adapters.Count -gt 0) { (($adapters | Format-Table -AutoSize | Out-String -Width 200).Trim()) } else { 'Nenhum adaptador ativo.' }
+        if ($linkWarnings.Count -gt 0) { $txtLines += ($linkWarnings | ForEach-Object { "[AVISO LINK] $_" }) }
+        if ($trafficSummary) { $txtLines += (($trafficSummary | Format-Table -AutoSize | Out-String -Width 160).Trim()) }
+        $txtLines += ''
+        $txtLines += '=== [NOC] 6. PROPRIEDADES AVANCADAS DA NIC (SOMENTE LEITURA) ==='
+        $txtLines += if ($nicAudit.Count -gt 0) {
+            (($nicAudit | Select-Object -Property Flag, Category, Keyword, Setting, Value | Format-Table -AutoSize | Out-String -Width 200).Trim())
+        } else { 'Propriedades avancadas indisponiveis.' }
+        $txtLines += ''
+        $txtLines += "=== [NOC] 7. LATENCIA, JITTER E PERDA DE PACOTES ($PingCount AMOSTRAS) ==="
+        $txtLines += (($pingResults | Format-Table -AutoSize | Out-String -Width 160).Trim())
+        $txtLines += ''
+        $txtLines += 'Auditoria concluida (nenhuma configuracao do sistema foi alterada).'
+
+        $txtLines | Out-File -FilePath $txtPath -Encoding UTF8
+        Write-Host "Relatorio TXT salvo em : $txtPath" -ForegroundColor Green
+    }
 }
 
 Write-Host "Auditoria concluida (nenhuma configuracao do sistema foi alterada)." -ForegroundColor Cyan
