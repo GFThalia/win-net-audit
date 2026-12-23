@@ -1,5 +1,11 @@
 # win-net-audit
 
+[![PowerShell Lint](https://github.com/GFThalia/win-net-audit/actions/workflows/lint.yml/badge.svg)](https://github.com/GFThalia/win-net-audit/actions/workflows/lint.yml)
+![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?logo=powershell&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)
+![Mode](https://img.shields.io/badge/Mode-Read--Only-2ea44f)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Scripts PowerShell **100% somente leitura** para auditoria rápida de **SOC (Segurança)** e monitoramento **NOC (Saúde de Rede e Latência)** em estações Windows.
 
 Nenhum script modifica configurações, altera o registro, instala drivers ou encerra processos — apenas coleta e destaca sinais relevantes para triagem técnica, sendo compatível com **Windows PowerShell 5.1** e **PowerShell 7+**.
@@ -9,10 +15,10 @@ Nenhum script modifica configurações, altera o registro, instala drivers ou en
 ### 1. `scripts/net-audit.ps1` — Auditoria SOC + NOC (snapshot)
 
 #### 🛡️ SOC (Segurança)
-- **Conexões TCP externas ativas (`Established` / `SynSent`):** lista processo, PID, IP/porta remota, caminho do executável e valida a **assinatura digital Authenticode** (`Get-AuthenticodeSignature`), marcando `ALERTA` para binários sem assinatura ou rodando em pastas incomuns (`\Temp\`, `\Users\Public\`, `\Downloads\`, `\$Recycle.Bin\`).
-- **Portas em escuta (`0.0.0.0` / `::`):** identifica serviços aceitando conexões externas na máquina.
+- **Conexões TCP externas ativas (`Established` / `SynSent`):** agrupa sockets por processo e destino, valida a **assinatura digital Authenticode** (`Get-AuthenticodeSignature`) e marca `ALERTA` para binários sem assinatura ou rodando em pastas incomuns (`\Temp\`, `\Users\Public\`, `\Downloads\`, `\$Recycle.Bin\`).
+- **Portas em escuta (`0.0.0.0` / `::`):** agrupa portas dual-stack (`0.0.0.0, ::`) por processo e valida a assinatura digital do executável dono da porta.
 - **Persistência básica:** lista chaves `Run` / `RunOnce` (`HKCU`, `HKLM` e `HKLM\WOW6432Node`) e arquivos nas pastas `Startup`.
-- **Integridade de tráfego:** checa entradas ativas no arquivo `hosts`, configuração de proxy do Windows (`ProxyEnable` / `ProxyServer` / `AutoConfigURL`) e servidores DNS IPv4.
+- **Integridade de tráfego:** checa entradas ativas no arquivo `hosts`, configuração de proxy do Windows (`ProxyEnable` / `ProxyServer` / `AutoConfigURL`) e servidores DNS IPv4/IPv6.
 
 #### 📡 NOC (Conectividade, NIC e Performance)
 - **Adaptador primário inteligente:** detecta automaticamente a interface ligada à rota padrão (`0.0.0.0/0`), evitando falsos positivos em adaptadores virtuais (VPN/WSL/Hyper-V), com opção `-AdapterName`.
@@ -59,6 +65,45 @@ Acompanha a rede em tempo real durante partidas, chamadas ou investigação de q
    # Monitoramento continuo ate Ctrl+C com alvo extra e limite de pico em 60 ms
    powershell -ExecutionPolicy Bypass -File .\scripts\net-watch.ps1 -IntervalSeconds 2 -ExtraTargets '8.8.8.8' -SpikeThresholdMs 60
    ```
+
+## Exemplo de saída (anonimizado)
+
+```text
+================================================================
+  WIN-NET-AUDIT | Auditoria SOC & NOC (Somente Leitura)
+  Data/Hora: 2026-01-15 14:30:00
+================================================================
+
+=== [SOC] 1. CONEXOES TCP EXTERNAS ATIVAS ===
+Flag Process PID  Sockets State       Remote              Signed Path
+---- ------- ---  ------- -----       ------              ------ ----
+OK   browser 4120       2 Established 198.51.100.24:443   Valid  C:\Program Files\Browser\browser.exe
+OK   svchost 1840       1 Established 203.0.113.10:443    System (sistema/protegido)
+
+=== [SOC] 2. PORTAS EM ESCUTA (0.0.0.0 / ::) ===
+Flag Port Addresses   Process  PID  Signed           Path
+---- ---- ---------   -------  ---  ------           ----
+OK    135 0.0.0.0, :: svchost  1024 System/Protected (sistema/protegido)
+OK    445 0.0.0.0, :: System      4 System/Protected (sistema/protegido)
+
+=== [NOC] 7. LATENCIA, JITTER E PERDA DE PACOTES (4 AMOSTRAS) ===
+Target      Sent Received Loss_Pct Min_ms Avg_ms Max_ms Jitter_ms
+------      ---- -------- -------- ------ ------ ------ ---------
+192.168.1.1    4        4        0    0,4    0,5    0,8       0,2
+1.1.1.1        4        4        0   18,0   19,2   21,0       1,1
+
+=== RESUMO RAPIDO (SOC / NOC) ===
+PrimaryAdapter       : Ethernet
+SocAlertProcesses    : 0
+SocConnectionAlerts  : 0
+SocListeningAlerts   : 0
+HostsActiveEntries   : 0
+ProxyEnabled         : False
+NicLatencyAlerts     : 0
+LinkSpeedWarnings    : 0
+NicErrorDiscardTotal : 0
+PingTargetsWithLoss  : 0
+```
 
 ## Estrutura do projeto
 
