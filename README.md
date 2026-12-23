@@ -36,20 +36,28 @@ Acompanha a rede em tempo real durante partidas, chamadas ou investigação de q
 
 ## Como usar
 
+### Modo rápido (2 cliques — ideal para usuário final)
+1. Baixe ou clone o repositório (`Code → Download ZIP` e extraia a pasta).
+2. Dê **duplo clique** em **`run-audit.bat`**.
+3. A janela exibirá toda a auditoria e ficará aberta ao final (`Pressione qualquer tecla...`) enquanto salva automaticamente em **`reports\`**:
+   - `net-audit_YYYYMMDD_HHMMSS.txt` — relatório legível pronto para abrir no Bloco de Notas ou anexar em chamados de TI;
+   - `net-audit_YYYYMMDD_HHMMSS.json` — relatório estruturado para análise técnica/automação.
+
+### Modo PowerShell (linha de comando)
 1. Clone o repositório:
    ```powershell
    git clone https://github.com/GFThalia/win-net-audit.git
    cd win-net-audit
    ```
 
-2. Execute a auditoria rápida (SOC + NOC):
+2. Execute a auditoria rápida (SOC + NOC) apenas na tela:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\net-audit.ps1
    ```
 
-3. Salve também o relatório estruturado em JSON (em `.\reports\`):
+3. Salve também o relatório em `.txt` e/ou `.json` (em `.\reports\`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\net-audit.ps1 -ExportReport
+   powershell -ExecutionPolicy Bypass -File .\scripts\net-audit.ps1 -ExportTxt -ExportReport
    ```
 
 4. Execute o monitoramento contínuo em CSV (ex.: por 60 segundos com detecção automática do salto ISP):
@@ -113,6 +121,7 @@ win-net-audit/
 ├── scripts/
 │   ├── net-audit.ps1            # Auditoria snapshot SOC + NOC (somente leitura)
 │   └── net-watch.ps1            # Monitoramento continuo NOC com CSV (somente leitura)
+├── run-audit.bat                # Atalho 2-cliques (gera .txt + .json em reports\)
 ├── .gitignore                   # Evita subir relatorios com IPs/dados locais
 ├── LICENSE                      # Licenca MIT
 └── README.md
