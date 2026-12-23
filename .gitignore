@@ -1,0 +1,10 @@
+# Relatorios locais gerados pelo script (podem conter IPs e caminhos de usuario)
+reports/
+*.log
+*.csv
+*.json
+*.txt
+
+# Arquivos de sistema
+.DS_Store
+Thumbs.db
